@@ -9,8 +9,28 @@ permissions:
   contents: read
 
 jobs:
+  # Job-level `if:` is evaluated before checkout, where hashFiles() is not
+  # available, so detect which parts of the template are in use here.
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+      shell: ${{ steps.check.outputs.shell }}
+      docker: ${{ steps.check.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          has() { [ -n "$(git ls-files -- "$@")" ] && echo true || echo false; }
+          {
+            echo "go=$(has go.mod)"
+            echo "shell=$(has '*.sh' '.githooks/*')"
+            echo "docker=$(has Dockerfile)"
+          } >> "$GITHUB_OUTPUT"
+
   go:
-    if: hashFiles('go.mod') != ''
+    needs: detect
+    if: needs.detect.outputs.go == 'true'
     runs-on: ubuntu-latest
     env:
       GOPRIVATE: github.com/radix54/*
@@ -36,7 +56,8 @@ jobs:
         run: GOOS=js GOARCH=wasm go build ./cmd/wasm
 
   shell:
-    if: hashFiles('**/*.sh', '.githooks/*') != ''
+    needs: detect
+    if: needs.detect.outputs.shell == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +65,8 @@ jobs:
         run: shellcheck $(git ls-files '*.sh' '.githooks/*')
 
   docker:
-    if: hashFiles('Dockerfile') != ''
+    needs: detect
+    if: needs.detect.outputs.docker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
