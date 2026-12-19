@@ -2,15 +2,13 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  # Job-level `if:` is evaluated before checkout, where hashFiles() is not
-  # available, so detect which parts of the template are in use here.
   detect:
     runs-on: ubuntu-latest
     outputs:
@@ -36,7 +34,7 @@ jobs:
       GOPRIVATE: github.com/radix54/*
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Vet
@@ -44,7 +42,7 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
       - name: Lint
-        uses: golangci/golangci-lint-action@v8
+        uses: golangci/golangci-lint-action@v9
         with:
           version: latest
       - name: Vulnerabilities
