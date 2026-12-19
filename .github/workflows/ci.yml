@@ -9,8 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  # Job-level `if:` is evaluated before checkout, where hashFiles() is not
-  # available, so detect which parts of the template are in use here.
   detect:
     runs-on: ubuntu-latest
     outputs:
