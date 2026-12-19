@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    if: hashFiles('go.mod') != ''
+    runs-on: ubuntu-latest
+    env:
+      GOPRIVATE: github.com/radix54/*
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+      - name: Vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+      - name: WebAssembly build
+        if: hashFiles('cmd/wasm/main.go') != ''
+        run: GOOS=js GOARCH=wasm go build ./cmd/wasm
+
+  shell:
+    if: hashFiles('**/*.sh', '.githooks/*') != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: shellcheck $(git ls-files '*.sh' '.githooks/*')
+
+  docker:
+    if: hashFiles('Dockerfile') != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t ${{ github.event.repository.name }}:ci .
