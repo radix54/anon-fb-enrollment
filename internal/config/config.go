@@ -3,48 +3,53 @@
 package config
 
 import (
-	"fmt"
+	"errors"
 	"os"
+
+	"github.com/radix54/anon-fb-service/db"
+	"github.com/radix54/authkit"
 )
 
 // Config is the service configuration.
 type Config struct {
-	Addr           string // listen address
-	DBHost         string // Postgres host
-	DBName         string // database name
-	DBUser         string // database role
-	DBPasswordFile string // Docker secret with the role's password
-	OIDCIssuer     string // expected token issuer
-	OIDCAudience   string // expected token audience
-	OIDCJWKSURL    string // signing keys, internal network
-	KSFile         string // k_S, 32 raw bytes; only this service mounts it
+	Addr   string         // listen address
+	DB     db.Config      // the database and the enroll_svc role
+	OIDC   authkit.Config // token issuer, audience and signing keys
+	KSFile string         // k_S, 32 raw bytes; only this service mounts it
 }
 
-// Load reads the configuration and checks that required values are set.
-func Load() (Config, error) {
+// Load reads the configuration from the process environment and checks that
+// required values are set.
+func Load() (Config, error) { return load(os.Getenv) }
+
+// load reads the configuration through getenv; an empty value means unset.
+func load(getenv func(string) string) (Config, error) {
+	env := func(key, def string) string {
+		if v := getenv(key); v != "" {
+			return v
+		}
+		return def
+	}
 	c := Config{
-		Addr:           env("ADDR", ":8080"),
-		DBHost:         env("DB_HOST", "postgres"),
-		DBName:         env("DB_NAME", "apocm"),
-		DBUser:         env("DB_USER", ""),
-		DBPasswordFile: env("DB_PASSWORD_FILE", ""),
-		OIDCIssuer:     env("OIDC_ISSUER", "https://auth.localhost/realms/apocm"),
-		OIDCAudience:   env("OIDC_AUDIENCE", "apocm-api"),
-		OIDCJWKSURL:    env("OIDC_JWKS_URL", "http://keycloak:8080/realms/apocm/protocol/openid-connect/certs"),
-		KSFile:         env("K_S_FILE", "/run/secrets/k_s"),
+		Addr: env("ADDR", ":8080"),
+		DB: db.Config{
+			Host:         env("DB_HOST", "postgres"),
+			Name:         env("DB_NAME", "apocm"),
+			User:         env("DB_USER", ""),
+			PasswordFile: env("DB_PASSWORD_FILE", ""),
+		},
+		OIDC: authkit.Config{
+			Issuer:   env("OIDC_ISSUER", "https://auth.localhost/realms/apocm"),
+			Audience: env("OIDC_AUDIENCE", "apocm-api"),
+			JWKSURL:  env("OIDC_JWKS_URL", "http://keycloak:8080/realms/apocm/protocol/openid-connect/certs"),
+		},
+		KSFile: env("K_S_FILE", "/run/secrets/k_s"),
 	}
-	if c.DBUser == "" {
-		return Config{}, fmt.Errorf("config: DB_USER is required")
+	if c.DB.User == "" {
+		return Config{}, errors.New("config: DB_USER is required")
 	}
-	if c.DBPasswordFile == "" {
-		return Config{}, fmt.Errorf("config: DB_PASSWORD_FILE is required")
+	if c.DB.PasswordFile == "" {
+		return Config{}, errors.New("config: DB_PASSWORD_FILE is required")
 	}
 	return c, nil
-}
-
-func env(key, def string) string {
-	if v, ok := os.LookupEnv(key); ok && v != "" {
-		return v
-	}
-	return def
 }
