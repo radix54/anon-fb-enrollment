@@ -7,12 +7,48 @@ Key custody: enrolls Participants on an explicit request (refused while a round 
 Part of the anonymous feedback system (anon-fb). See the architecture and
 crypto protocol spec for the design; decision numbers (D1-D27) refer to it.
 
+## Rules
 
-    ## Rules
+- Only this service mounts `k_s`, and only its role can read `enrollment`.
+- No grant on the `submissions` schema. On `rounds`, only the `open_round` view.
 
-    - Only this service mounts `k_s`, and only its role can read `enrollment`.
-    - No grant on the `submissions` schema. On `rounds`, only the `open_round` view.
+## API
 
+The routes are described in anon-fb-protocol's `api/openapi.yaml`. Both need a
+token with the `participant` realm role.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/enroll/v1/me` | 201 `{pk}`; 409 `round_open` while a round is open; 409 `already_enrolled` |
+| `GET /api/enroll/v1/me/key` | 200 `{pk, sk}`, never cached; 404 `not_found` before enrollment |
+| `GET /healthz` | 204, no token |
+
+x_i is wrapped with AES-256-GCM under k_S, with `SecretKeyAAD(sub, pk)` as
+associated data, so a wrapped key copied to another row fails to unwrap.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `cmd/anon-fb-enrollment` | Reads the configuration and k_S, migrates the `enrollment` schema, serves the API |
+| `internal/api` | The handlers, over a small `Store` interface |
+| `internal/store` | The PostgreSQL queries behind `Store` |
+| `internal/config` | The environment variables below |
+| `migrations` | The embedded `NNNN_name.up.sql` files, applied on start |
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ADDR` | `:8080` | Listen address |
+| `DB_HOST` | `postgres` | Database host (port 5432) |
+| `DB_NAME` | `apocm` | Database name |
+| `DB_USER` | required | The `enroll_svc` role |
+| `DB_PASSWORD_FILE` | required | Docker secret file with that role's password |
+| `OIDC_ISSUER` | `https://auth.localhost/realms/apocm` | Token issuer |
+| `OIDC_AUDIENCE` | `apocm-api` | Token audience |
+| `OIDC_JWKS_URL` | `http://keycloak:8080/realms/apocm/protocol/openid-connect/certs` | Signing keys (EdDSA only) |
+| `K_S_FILE` | `/run/secrets/k_s` | k_S, 32 raw bytes |
 
 ## Development
 
