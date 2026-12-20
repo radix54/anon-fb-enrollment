@@ -2,16 +2,16 @@
 
 # anon-fb-enrollment
 
-Key custody: creates each Participant's LSAG keypair on first login, wraps x_i under k_S, returns it to its owner.
+Key custody: enrolls Participants on an explicit request (refused while a round is open, D5), creates their LSAG keypair, wraps x_i under k_S and returns it to its owner after each login.
 
 Part of the anonymous feedback system (anon-fb). See the architecture and
-crypto protocol spec for the design; decision numbers (D1-D20) refer to it.
+crypto protocol spec for the design; decision numbers (D1-D27) refer to it.
 
 
     ## Rules
 
     - Only this service mounts `k_s`, and only its role can read `enrollment`.
-    - No grant on the `submissions` schema.
+    - No grant on the `submissions` schema. On `rounds`, only the `open_round` view.
 
 
 ## Development
